@@ -97,18 +97,18 @@ _MIX_SUFFIX_RE = re.compile(r"\s*[(\[]\s*(original|extended|radio)(\s+(mix|edit|
 _COUNTRY_SUFFIX_RE = re.compile(r"\s*\([A-Z]{2}\)\s*$")
 _PLAIN_MIXES = {"original mix", "extended mix", "extended", "original", "radio edit", "radio mix"}
 
-_beatport_resolved: dict[tuple[str, str], dict | None] = {}
+_chart_resolved: dict[tuple[str, str], dict | None] = {}
 
 
-def _resolve_beatport_track(sp: spotipy.Spotify, entry: dict) -> dict | None:
+def _resolve_chart_track(sp: spotipy.Spotify, entry: dict) -> dict | None:
     title = " ".join(_MIX_SUFFIX_RE.sub("", entry["title"]).replace('"', " ").split())
     artists = [_COUNTRY_SUFFIX_RE.sub("", a).strip() for a in entry["artists"]]
     mix = entry["mix"].strip().lower()
     wants_mix = bool(mix) and mix not in _PLAIN_MIXES
 
     cache_key = (f"{title} {mix}".lower() if wants_mix else title.lower(), artists[0].lower())
-    if cache_key in _beatport_resolved:
-        return _beatport_resolved[cache_key]
+    if cache_key in _chart_resolved:
+        return _chart_resolved[cache_key]
 
     query = f'track:"{title}" artist:"{artists[0]}"'
     items = sp.search(q=query, type="track", limit=5).get("tracks", {}).get("items", [])
@@ -125,14 +125,14 @@ def _resolve_beatport_track(sp: spotipy.Spotify, entry: dict) -> dict | None:
         found = t
         break
 
-    _beatport_resolved[cache_key] = found
+    _chart_resolved[cache_key] = found
     return found
 
 
-def _get_beatport_chart_tracks(limit: int) -> list[dict]:
-    from app.services import beatport_service
+def _get_chart_tracks(limit: int) -> list[dict]:
+    from app.services import deezer_service
 
-    chart = beatport_service.get_top_tracks()
+    chart = deezer_service.get_top_tracks()
     if not chart:
         return []
 
@@ -141,12 +141,12 @@ def _get_beatport_chart_tracks(limit: int) -> list[dict]:
 
     def _resolve(entry: dict) -> dict | None:
         try:
-            return _resolve_beatport_track(sp, entry)
+            return _resolve_chart_track(sp, entry)
         except Exception:  # noqa: BLE001
             log.exception("falha ao resolver %s no Spotify", entry["title"])
             return None
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
         resolved = list(executor.map(_resolve, pool))
 
     tracks: list[dict] = []
@@ -159,7 +159,7 @@ def _get_beatport_chart_tracks(limit: int) -> list[dict]:
         parsed["bpm"] = entry["bpm"]
         tracks.append(parsed)
 
-    log.info("beatport: %d faixas no chart, %d candidatas, %d achadas no Spotify", len(chart), len(pool), len(tracks))
+    log.info("deezer: %d faixas no chart, %d candidatas, %d achadas no Spotify", len(chart), len(pool), len(tracks))
     return tracks[:limit]
 
 
@@ -255,11 +255,11 @@ def _get_genre_chart_tracks(limit: int) -> list[dict]:
 
 def get_trending_tracks(limit: int = 10) -> list[dict]:
     try:
-        beatport_tracks = _get_beatport_chart_tracks(limit)
-        if beatport_tracks:
-            return beatport_tracks
+        chart_tracks = _get_chart_tracks(limit)
+        if chart_tracks:
+            return chart_tracks
     except Exception:  # noqa: BLE001
-        log.exception("falha ao puxar chart do Beatport, tentando playlist/Last.fm")
+        log.exception("falha ao puxar playlists do Deezer, tentando playlist/Last.fm")
 
     try:
         playlist_tracks = _get_playlist_tracks(limit)

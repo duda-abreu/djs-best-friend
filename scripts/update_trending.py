@@ -1,6 +1,6 @@
 """Gera docs/trending.json com o "Em alta essa semana" da versao online.
 
-Le os Top 100 por genero do Beatport e liga cada faixa a iTunes Search API
+Le as playlists editoriais de house/techno do Deezer e liga cada faixa a iTunes Search API
 (pra ter capa, previa de 30s e link). Roda toda semana pelo GitHub Actions.
 """
 import json
@@ -15,7 +15,7 @@ import requests
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.services import beatport_service  # noqa: E402
+from app.services import deezer_service  # noqa: E402
 
 OUTPUT = ROOT / "docs" / "trending.json"
 TARGET = 50
@@ -62,9 +62,9 @@ def _match(entry: dict) -> dict | None:
 
 
 def main() -> None:
-    chart = beatport_service.get_top_tracks()
+    chart = deezer_service.get_top_tracks()
     if not chart:
-        sys.exit("Beatport nao retornou faixas, mantendo o trending.json atual")
+        sys.exit("Deezer nao retornou faixas, mantendo o trending.json atual")
 
     tracks: list[dict] = []
     seen_ids: set[int] = set()
