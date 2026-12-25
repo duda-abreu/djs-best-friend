@@ -10,6 +10,9 @@ import requests
 
 _cache: dict[str, float] = {}
 
+_SR = 22050
+_HOP = 256
+
 
 def _correct_octave_error(bpm: float) -> float:
     if 90 <= bpm <= 180:
@@ -23,10 +26,15 @@ def _correct_octave_error(bpm: float) -> float:
 
 
 def _beat_track(y, sr) -> float:
-    tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
-    value = np.asarray(tempo).reshape(-1)[0]
-    value = _correct_octave_error(float(value))
-    return round(value, 1)
+    tempo, beats = librosa.beat.beat_track(y=y, sr=sr, hop_length=_HOP)
+    value = float(np.asarray(tempo).reshape(-1)[0])
+    # o tempo do librosa vem em degraus de alguns bpm; a reta que passa pelas batidas e bem mais precisa
+    times = librosa.frames_to_time(beats, sr=sr, hop_length=_HOP)
+    if len(times) >= 8:
+        seconds_per_beat = np.polyfit(np.arange(len(times)), times, 1)[0]
+        if seconds_per_beat > 0:
+            value = 60.0 / seconds_per_beat
+    return round(_correct_octave_error(value), 1)
 
 
 def estimate_from_url(
@@ -44,7 +52,7 @@ def estimate_from_url(
         tmp_path = tmp.name
 
     try:
-        y, sr = librosa.load(tmp_path, sr=11025, mono=True, duration=30)
+        y, sr = librosa.load(tmp_path, sr=_SR, mono=True, duration=30)
         bpm = _beat_track(y, sr)
         _cache[cache_key] = bpm
         return bpm
@@ -56,7 +64,7 @@ def estimate_from_file(cache_key: str, file_path: Path, offset: float = 0) -> Op
     if cache_key in _cache:
         return _cache[cache_key]
 
-    y, sr = librosa.load(str(file_path), sr=11025, mono=True, offset=offset, duration=30)
+    y, sr = librosa.load(str(file_path), sr=_SR, mono=True, offset=offset, duration=30)
     bpm = _beat_track(y, sr)
     _cache[cache_key] = bpm
     return bpm
