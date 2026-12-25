@@ -12,16 +12,6 @@
    "bpm": 138.5
   },
   {
-   "trackName": "Wanting You",
-   "artistName": "Franky Rizardo",
-   "collectionName": "Wanting You - Single",
-   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6b/91/c2/6b91c215-dad7-ea69-7158-01ed4c80756e/8718274973433.png/100x100bb.jpg",
-   "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/b0/01/fa/b001faa4-9e71-8edc-3151-baf08f4359e8/mzaf_13360776118421172840.plus.aac.p.m4a",
-   "trackViewUrl": "https://music.apple.com/br/album/wanting-you/6838638916?i=6838638917&uo=4",
-   "trackTimeMillis": 155077,
-   "bpm": 130.0
-  },
-  {
    "trackName": "The Unknown",
    "artistName": "Miss Monique",
    "collectionName": "The Unknown - Single",
@@ -30,6 +20,16 @@
    "trackViewUrl": "https://music.apple.com/br/album/the-unknown/6840973690?i=6840973693&uo=4",
    "trackTimeMillis": 290547,
    "bpm": 128.4
+  },
+  {
+   "trackName": "Wanting You",
+   "artistName": "Franky Rizardo",
+   "collectionName": "Wanting You - Single",
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6b/91/c2/6b91c215-dad7-ea69-7158-01ed4c80756e/8718274973433.png/100x100bb.jpg",
+   "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/b0/01/fa/b001faa4-9e71-8edc-3151-baf08f4359e8/mzaf_13360776118421172840.plus.aac.p.m4a",
+   "trackViewUrl": "https://music.apple.com/br/album/wanting-you/6838638916?i=6838638917&uo=4",
+   "trackTimeMillis": 155077,
+   "bpm": 130.0
   },
   {
    "trackName": "It's Like That",
@@ -212,16 +212,6 @@
    "bpm": 128.5
   },
   {
-   "trackName": "glory (new life)",
-   "artistName": "BLOND:ISH",
-   "collectionName": "glory (new life) - Single",
-   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b5/43/1e/b5431e7b-8fa9-0142-da7f-bc47a0689776/711641525455.jpg/100x100bb.jpg",
-   "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/36/65/a5/3665a50a-7c0f-fbd1-360b-92bdccb4a187/mzaf_15351739162337132761.plus.aac.p.m4a",
-   "trackViewUrl": "https://music.apple.com/br/album/glory-new-life/6844319402?i=6844319403&uo=4",
-   "trackTimeMillis": 174909,
-   "bpm": 129.0
-  },
-  {
    "trackName": "The Beat",
    "artistName": "Dubdogz",
    "collectionName": "The Beat - Single",
@@ -320,6 +310,16 @@
    "trackViewUrl": "https://music.apple.com/br/album/vente-pa-ca/6823196326?i=6823196631&uo=4",
    "trackTimeMillis": 120484,
    "bpm": 155.1
+  },
+  {
+   "trackName": "glory (new life)",
+   "artistName": "BLOND:ISH",
+   "collectionName": "glory (new life) - Single",
+   "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b5/43/1e/b5431e7b-8fa9-0142-da7f-bc47a0689776/711641525455.jpg/100x100bb.jpg",
+   "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/36/65/a5/3665a50a-7c0f-fbd1-360b-92bdccb4a187/mzaf_15351739162337132761.plus.aac.p.m4a",
+   "trackViewUrl": "https://music.apple.com/br/album/glory-new-life/6844319402?i=6844319403&uo=4",
+   "trackTimeMillis": 174909,
+   "bpm": 129.0
   },
   {
    "trackName": "SILK SCARF (Chris Lake Remix)",
