@@ -1,0 +1,31 @@
+name: Checagens
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Arquivos do pages iguais aos do app
+        run: |
+          cmp app/static/style.css docs/style.css || { echo "docs/style.css diferente de app/static/style.css, copie de novo"; exit 1; }
+          cmp app/static/favicon.svg docs/favicon.svg || { echo "docs/favicon.svg diferente de app/static/favicon.svg, copie de novo"; exit 1; }
+
+      - name: trending.json valido
+        run: python -c "import json; d=json.load(open('docs/trending.json', encoding='utf-8')); assert len(d['tracks']) >= 10"
+
+      - run: python -m pip install -r requirements.txt pytest httpx
+
+      - run: python -m compileall -q app scripts tests
+
+      - run: python -m pytest -q
