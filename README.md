@@ -22,11 +22,11 @@ A versão online é 100% estática (pasta [`docs/`](docs)) e só usa fontes que 
 
 - Busca por música ou artista no Spotify ou YouTube, com 10, 20 ou 50 resultados.
 - Prévia antes de baixar.
-- Duração e BPM em cada resultado. O BPM é estimado com `librosa` e corrigido para erros de oitava (por exemplo 80 detectado quando o real é 120).
+- Duração e BPM em cada resultado. O BPM é estimado com `librosa`, refinado pela reta que passa pelas batidas detectadas (erro típico de 0 a 2 BPM) e corrigido para erros de oitava (por exemplo 80 detectado quando o real é 120).
 - Download em MP3 320 kbps (Spotify via spotdl) ou no áudio original do YouTube.
 - "Em alta essa semana": faixas que entraram nos últimos 45 dias nas playlists editoriais do Deezer (Fresh House, Tech House, Melodic Techno, Techno Tunnel), ordenadas por popularidade e ligadas às faixas do Spotify. Automático, pela API pública do Deezer, sem chave. Se o Deezer falhar, cai pro Last.fm e depois pra uma lista fixa.
 - Painel "tocando agora" com progresso do download.
-- Histórico local com total de músicas, GB e últimos 7 dias, com exclusão de arquivos.
+- Histórico local com total de músicas, GB e últimos 7 dias, com exclusão de arquivos. Músicas apagadas direto da pasta saem do histórico sozinhas, e dá pra apagar automaticamente as mais antigas (`AUTO_DELETE_DAYS`).
 - Login opcional com Spotify (PKCE, sem client secret no navegador).
 
 ## Como funciona
@@ -52,14 +52,13 @@ Requer Python 3.11+, [FFmpeg](https://ffmpeg.org/) no PATH e chaves próprias:
 - **Spotify:** crie um app em https://developer.spotify.com/dashboard e cadastre `http://127.0.0.1:8000/callback` como Redirect URI.
 - **Last.fm:** crie uma chave grátis em https://www.last.fm/api/account/create.
 
+Na primeira vez, rode:
+
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+.\run.ps1
 ```
 
-Preencha o `.env` com suas chaves (o arquivo não vai pro Git):
+Ele cria o `.venv`, instala as dependências e cria o `.env` a partir do `.env.example`. Preencha o `.env` com suas chaves (o arquivo não vai pro Git):
 
 ```env
 SPOTIFY_CLIENT_ID=
@@ -67,13 +66,13 @@ SPOTIFY_CLIENT_SECRET=
 LASTFM_API_KEY=
 ```
 
-Inicie e acesse `http://127.0.0.1:8000`:
+Rode `.\run.ps1` de novo e acesse `http://127.0.0.1:8000`. A cada início ele:
 
-```powershell
-.\run.ps1
-```
+- reinstala as dependências se o `requirements.txt` mudou;
+- atualiza o `yt-dlp` uma vez por dia, porque ele para de funcionar quando o YouTube muda;
+- avisa se o FFmpeg não estiver no PATH.
 
-> Use `python -m pip` em vez de só `pip`. Se você tem ferramentas que interceptam o comando `pip` (como o Safety CLI), a instalação pode travar.
+> Se for instalar algo na mão, use `python -m pip` em vez de só `pip`. Ferramentas que interceptam o comando `pip` (como o Safety CLI) podem travar a instalação.
 
 ### Variáveis opcionais
 
@@ -82,6 +81,7 @@ Inicie e acesse `http://127.0.0.1:8000`:
 | `SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:8000/callback` | login com Spotify |
 | `DOWNLOAD_DIR` | `downloads` | onde os arquivos ficam |
 | `RATE_LIMIT_PER_MINUTE` | `6` | downloads por minuto por IP |
+| `AUTO_DELETE_DAYS` | `0` | apaga sozinho as músicas baixadas há mais de N dias (0 = nunca) |
 | `BASIC_AUTH_USER` / `BASIC_AUTH_PASSWORD` | vazio | senha HTTP Basic, obrigatória se expuser o app fora do seu computador |
 
 O `Dockerfile` serve para rodar em um servidor **privado**. Se hospedar em qualquer endereço acessível pela internet, defina `BASIC_AUTH_USER` e `BASIC_AUTH_PASSWORD`.
@@ -97,7 +97,18 @@ O GitHub Pages só serve arquivos estáticos, então o backend Python não roda 
 
 ### Em alta na versão online
 
-A página é estática, então o workflow [`update-trending.yml`](.github/workflows/update-trending.yml) roda `scripts/update_trending.py` toda sexta às 12h UTC. Ele lê as playlists do Deezer, liga cada faixa à iTunes Search API (capa, prévia, link) e grava `docs/trending.json`, que a página lê. Para atualizar na hora: aba **Actions > Atualiza em alta da semana > Run workflow**. Se o Deezer falhar, o workflow falha e a página continua com a última lista. O `docs/style.css` é uma cópia de `app/static/style.css`; se mudar o visual do app, copie de novo.
+A página é estática, então o workflow [`update-trending.yml`](.github/workflows/update-trending.yml) roda `scripts/update_trending.py` toda sexta às 12h UTC. Ele lê as playlists do Deezer, liga cada faixa à iTunes Search API (capa, prévia, link), calcula o BPM em cima da prévia de 30s e grava `docs/trending.json`, que a página lê. Para atualizar na hora: aba **Actions > Atualiza em alta da semana > Run workflow**. Se o Deezer falhar, o workflow falha e a página continua com a última lista. O `docs/style.css` e o `docs/favicon.svg` são cópias dos arquivos de `app/static/`; se mudar o visual do app, copie de novo (a checagem do CI avisa se esquecer).
+
+## Automação e testes
+
+- [`checks.yml`](.github/workflows/checks.yml): a cada push, instala as dependências, compila o código, roda os testes e confere se os arquivos do Pages estão iguais aos do app.
+- [`dependabot.yml`](.github/dependabot.yml): uma vez por mês abre um PR com as dependências e actions atualizadas (o yt-dlp fica de fora porque o `run.ps1` já cuida dele). A checagem roda no PR, então dá pra fazer o merge se ficar verde.
+- Testes locais:
+
+```powershell
+.venv\Scripts\python.exe -m pip install pytest
+.venv\Scripts\python.exe -m pytest
+```
 
 ## Limitações conhecidas
 
