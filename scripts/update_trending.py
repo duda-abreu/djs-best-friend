@@ -1,7 +1,8 @@
 """Gera docs/trending.json com o "Em alta essa semana" da versao online.
 
 Le as playlists editoriais de house/techno do Deezer e liga cada faixa a iTunes Search API
-(pra ter capa, previa de 30s e link). Roda toda semana pelo GitHub Actions.
+(pra ter capa, previa de 30s e link). O BPM e estimado em cima da previa oficial de 30s,
+porque o Deezer nao informa. Roda toda semana pelo GitHub Actions.
 """
 import json
 import re
@@ -16,6 +17,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app.services import deezer_service  # noqa: E402
+
+try:
+    from app.services import bpm_service  # noqa: E402
+except ImportError:  # sem librosa instalado o json sai sem bpm
+    bpm_service = None
 
 OUTPUT = ROOT / "docs" / "trending.json"
 TARGET = 50
@@ -61,6 +67,18 @@ def _match(entry: dict) -> dict | None:
     return None
 
 
+def _bpm(entry: dict, track: dict) -> float:
+    if entry.get("bpm"):
+        return entry["bpm"]
+    if bpm_service is None:
+        return 0
+    try:
+        return bpm_service.estimate_from_url(str(track["trackId"]), track["previewUrl"], suffix=".m4a") or 0
+    except Exception as exc:  # noqa: BLE001
+        print(f"falha ao calcular bpm de {track['trackName']}: {exc}")
+        return 0
+
+
 def main() -> None:
     chart = deezer_service.get_top_tracks()
     if not chart:
@@ -76,9 +94,12 @@ def main() -> None:
         except requests.RequestException as exc:
             print(f"falha ao buscar {entry['title']}: {exc}")
             found = None
-        time.sleep(DELAY_SECONDS)
         if found is None or found["trackId"] in seen_ids:
+            time.sleep(DELAY_SECONDS)
             continue
+        started = time.time()
+        bpm = _bpm(entry, found)
+        time.sleep(max(0.0, DELAY_SECONDS - (time.time() - started)))
         seen_ids.add(found["trackId"])
         tracks.append(
             {
@@ -89,7 +110,7 @@ def main() -> None:
                 "previewUrl": found["previewUrl"],
                 "trackViewUrl": found.get("trackViewUrl", ""),
                 "trackTimeMillis": found.get("trackTimeMillis", 0),
-                "bpm": entry["bpm"],
+                "bpm": bpm,
             }
         )
 
