@@ -21,6 +21,8 @@ def get_auth_manager() -> SpotifyPKCE:
 
 
 def is_authenticated() -> bool:
+    if not SPOTIFY_CLIENT_ID:  # sem chave no .env nao tem como estar conectado
+        return False
     auth_manager = get_auth_manager()
     token = auth_manager.get_cached_token()
     return bool(token)
