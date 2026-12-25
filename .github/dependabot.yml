@@ -10,6 +10,11 @@ updates:
     ignore:
       # o run.ps1 ja atualiza ele todo dia
       - dependency-name: yt-dlp
+      # o spotdl exige uvicorn < 0.24
+      - dependency-name: uvicorn
+      # o librosa 1.x nao le mais .m4a (previas do iTunes e audio do YouTube)
+      - dependency-name: librosa
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
