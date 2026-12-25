@@ -1,6 +1,8 @@
 import hmac
+import logging
 import time
 from collections import defaultdict
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
@@ -8,14 +10,23 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.config import BASIC_AUTH_PASSWORD, BASIC_AUTH_USER, BASE_DIR, RATE_LIMIT_PER_MINUTE
+from app.config import AUTO_DELETE_DAYS, BASIC_AUTH_PASSWORD, BASIC_AUTH_USER, BASE_DIR, RATE_LIMIT_PER_MINUTE
 from app.logging_config import setup_logging
 from app.routers import auth, download, preview, search
-from app.services import jobs
+from app.services import history_service
 
 setup_logging()
 
-app = FastAPI(title="djs-best-friend")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    removed = history_service.prune(AUTO_DELETE_DAYS)
+    if removed:
+        logging.getLogger(__name__).info("limpeza: %s musicas sairam do historico", removed)
+    yield
+
+
+app = FastAPI(title="djs-best-friend", lifespan=lifespan)
 
 templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "app" / "static")), name="static")
@@ -70,9 +81,5 @@ app.add_middleware(BasicAuthMiddleware)
 
 @app.get("/")
 def index(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request, "cache_bust": int(time.time())})
+    return templates.TemplateResponse(request, "index.html", {"cache_bust": int(time.time())})
 
-
-@app.on_event("startup")
-def _startup_cleanup():
-    jobs.cleanup_expired()

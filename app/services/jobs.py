@@ -1,13 +1,12 @@
 import concurrent.futures
 import logging
-import shutil
 import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from app.config import DOWNLOAD_DIR, FILE_TTL_SECONDS
+from app.config import DOWNLOAD_DIR
 from app.services import bpm_service, history_service, spotdl_service, youtube_service
 
 log = logging.getLogger(__name__)
@@ -89,11 +88,3 @@ def run_job(job_id: str, source: str, ref: str, quality: str) -> None:
         job.status = "error"
         job.error = str(exc)
 
-
-def cleanup_expired() -> None:
-    now = time.time()
-    expired = [j for j in _jobs.values() if now - j.created_at > FILE_TTL_SECONDS]
-    for job in expired:
-        job_dir = DOWNLOAD_DIR / job.id
-        shutil.rmtree(job_dir, ignore_errors=True)
-        _jobs.pop(job.id, None)

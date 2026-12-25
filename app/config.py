@@ -20,7 +20,8 @@ DOWNLOAD_DIR = BASE_DIR / os.getenv("DOWNLOAD_DIR", "downloads")
 DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "6"))
-FILE_TTL_SECONDS = int(os.getenv("FILE_TTL_SECONDS", "1800"))
+# apaga sozinho as musicas baixadas ha mais de N dias (0 = nunca)
+AUTO_DELETE_DAYS = int(os.getenv("AUTO_DELETE_DAYS", "0"))
 
 BASIC_AUTH_USER = os.getenv("BASIC_AUTH_USER", "")
 BASIC_AUTH_PASSWORD = os.getenv("BASIC_AUTH_PASSWORD", "")
