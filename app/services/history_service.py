@@ -2,6 +2,7 @@ import json
 import shutil
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Optional
 
@@ -19,8 +20,9 @@ def _load() -> list[dict]:
 
 
 def _save(entries: list[dict]) -> None:
-    with open(_HISTORY_FILE, "w", encoding="utf-8") as f:
-        json.dump(entries, f, ensure_ascii=False, indent=2)
+    tmp = _HISTORY_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(_HISTORY_FILE)  # troca de uma vez, nao corrompe se o app fechar no meio
 
 
 def add_entry(
@@ -32,6 +34,7 @@ def add_entry(
     size_bytes: int,
     bpm: Optional[float],
     file_path: Optional[str] = None,
+    camelot: Optional[str] = None,
 ) -> None:
     with _lock:
         entries = _load()
@@ -44,6 +47,7 @@ def add_entry(
                 "quality": quality,
                 "size_bytes": size_bytes,
                 "bpm": bpm,
+                "camelot": camelot,
                 "file_path": file_path,
                 "downloaded_at": time.time(),
             }
@@ -73,6 +77,25 @@ def _remove_files(entry: dict) -> None:
     downloads_root = DOWNLOAD_DIR.resolve()
     if job_dir != downloads_root and downloads_root in job_dir.parents:
         shutil.rmtree(job_dir, ignore_errors=True)
+
+
+def upgrade_old_entries() -> None:
+    """Entradas de versoes antigas nao tinham id nem caminho, e por isso nao dava pra excluir."""
+    with _lock:
+        entries = _load()
+        old = [e for e in entries if not e.get("id")]
+        if not old:
+            return
+        used = {e.get("file_path") for e in entries}
+        files = [f for f in DOWNLOAD_DIR.glob("*/*") if f.is_file() and str(f) not in used]
+        for e in old:
+            same = [f for f in files if f.stem == e.get("title") and f.stat().st_size == e.get("size_bytes")]
+            if len(same) == 1:
+                e["id"], e["file_path"] = same[0].parent.name, str(same[0])
+                files.remove(same[0])
+            else:
+                e["id"] = uuid.uuid4().hex[:12]
+        _save(entries)
 
 
 def prune(max_age_days: int = 0) -> int:

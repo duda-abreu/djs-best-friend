@@ -20,6 +20,7 @@ setup_logging()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    history_service.upgrade_old_entries()
     removed = history_service.prune(AUTO_DELETE_DAYS)
     if removed:
         logging.getLogger(__name__).info("limpeza: %s musicas sairam do historico", removed)

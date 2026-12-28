@@ -1,17 +1,6 @@
 import time
 
-import pytest
-
 from app.services import history_service
-
-
-@pytest.fixture
-def downloads(tmp_path, monkeypatch):
-    root = tmp_path / "downloads"
-    root.mkdir()
-    monkeypatch.setattr(history_service, "DOWNLOAD_DIR", root)
-    monkeypatch.setattr(history_service, "_HISTORY_FILE", root / "history.json")
-    return root
 
 
 def _add(entry_id, path, age_days=0):
@@ -78,3 +67,19 @@ def test_prune_deletes_old_only_when_enabled(downloads):
     assert history_service.prune(30) == 1
     assert not old.parent.exists()
     assert [e["id"] for e in history_service._load()] == ["new"]
+
+
+def test_old_entries_become_deletable(downloads):
+    song = _song(downloads, "abc123")
+    history_service._save(
+        [
+            {"title": "song", "size_bytes": 1, "bpm": 124.0, "downloaded_at": time.time()},
+            {"title": "outra", "size_bytes": 5, "bpm": 124.0, "downloaded_at": time.time()},
+        ]
+    )
+    history_service.upgrade_old_entries()
+    first, second = history_service._load()
+    assert first["id"] == "abc123"
+    assert second["id"] and not second.get("file_path")
+    assert history_service.delete_entry("abc123")
+    assert not song.exists()

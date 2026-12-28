@@ -29,7 +29,6 @@ const statWeek = document.getElementById("stat-week");
 
 let currentPreviewMedia = null;
 let currentPreviewBtn = null;
-let spotifyAuthenticated = false;
 
 const spotifyAuthBtn = document.getElementById("spotify-auth-btn");
 spotifyAuthBtn.addEventListener("click", () => {
@@ -40,10 +39,9 @@ async function checkSpotifyAuth() {
   try {
     const res = await fetch("/auth/status");
     const data = await res.json();
-    spotifyAuthenticated = !!data.authenticated;
-    spotifyAuthBtn.style.display = spotifyAuthenticated ? "none" : "";
+    spotifyAuthBtn.style.display = data.authenticated ? "none" : "";
   } catch {
-    spotifyAuthenticated = false;
+    // sem status, o botao de conectar continua visivel
   }
 }
 checkSpotifyAuth();
@@ -79,7 +77,7 @@ function drainBpmQueue() {
 }
 
 const POLL_INTERVAL_MS = 1500;
-const POLL_MAX_ATTEMPTS = 180;
+const POLL_MAX_ATTEMPTS = 600; // o servidor cancela em 4 min, o resto e espera na fila
 
 function tickClock() {
   clockEl.textContent = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -149,6 +147,7 @@ function renderHistoryList() {
           <span>${e.source} · ${e.quality}</span>
           <span>${gb} GB</span>
           <span>${e.bpm ? `${e.bpm} bpm` : "bpm: --"}</span>
+          ${e.camelot ? `<span>tom ~${escapeHtml(e.camelot)}</span>` : ""}
         </div>
       </div>
       <div class="result-actions">
@@ -176,15 +175,17 @@ async function deleteHistoryEntry(entryId, li) {
 }
 
 async function loadTrending() {
-  currentView = { type: "trending" };
+  const view = (currentView = { type: "trending" });
   resultsTitle.textContent = "em alta essa semana";
   resultsEl.innerHTML = "<li class='empty-hint'>carregando sugestões...</li>";
   try {
     const res = await fetch(`/api/trending?limit=${resultLimitEl.value}`);
     if (!res.ok) throw new Error((await res.json()).detail || "erro ao carregar sugestões");
     const items = await res.json();
+    if (currentView !== view) return; // a pessoa ja abriu outra tela
     renderResults(items);
   } catch (err) {
+    if (currentView !== view) return;
     resultsEl.innerHTML = `<li class="empty-hint">não foi possível carregar sugestões: ${escapeHtml(err.message)}</li>`;
   }
 }
@@ -197,8 +198,8 @@ form.addEventListener("submit", async (e) => {
   const limit = resultLimitEl.value;
   if (!query) return;
 
-  currentView = { type: "search" };
-  resultsTitle.textContent = `Resultados para "${query}"`;
+  const view = (currentView = { type: "search" });
+  resultsTitle.textContent = `resultados para "${query}"`;
   resultsEl.innerHTML = "<li class='empty-hint'>buscando...</li>";
   footerMsg.textContent = "buscando...";
 
@@ -206,9 +207,11 @@ form.addEventListener("submit", async (e) => {
     const res = await fetch(`/api/search?q=${encodeURIComponent(query)}&source=${source}&limit=${limit}`);
     if (!res.ok) throw new Error((await res.json()).detail || "erro na busca");
     const items = await res.json();
+    if (currentView !== view) return;
     renderResults(items);
     footerMsg.textContent = `${items.length} resultado(s)`;
   } catch (err) {
+    if (currentView !== view) return;
     resultsEl.innerHTML = `<li class="empty-hint">erro: ${escapeHtml(err.message)}</li>`;
     footerMsg.textContent = "erro na busca";
   }
@@ -229,10 +232,13 @@ function renderResults(items) {
 
     const qualityOptions =
       item.source === "spotify"
-        ? [["320k", "mp3 320k"]]
+        ? [
+            ["original", "m4a original"],
+            ["320k", "mp3 320k (convertido)"],
+          ]
         : [
-            ["original", "original (sem reencode)"],
-            ["mp3_320", "mp3 320k (reencode)"],
+            ["original", "m4a original"],
+            ["mp3_320", "mp3 320k (convertido)"],
           ];
 
     li.innerHTML = `
@@ -270,50 +276,37 @@ function renderResults(items) {
 
     resultsEl.appendChild(li);
 
-    if (!item.bpm) queueBpmTask(() => populateBpm(item, bpmEl));
+    queueBpmTask(() => analyzeTrack(item, bpmEl));
   }
 }
 
-async function populateBpm(item, bpmEl) {
+async function analyzeTrack(item, bpmEl) {
   try {
-    if (item.source === "spotify" && spotifyAuthenticated) {
-      const res = await fetch(`/api/bpm-spotify?track_id=${encodeURIComponent(item.id)}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.bpm) {
-          bpmEl.textContent = `${data.bpm} bpm`;
-          return;
-        }
-      }
-    }
-
-    if (item.source === "spotify" && item.preview_url) {
-      const key = `spotify:${item.id}`;
-      const res = await fetch(`/api/bpm?key=${encodeURIComponent(key)}&preview_url=${encodeURIComponent(item.preview_url)}`);
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      bpmEl.textContent = data.bpm ? `${data.bpm} bpm` : "bpm: --";
-      return;
-    }
-
-    let videoUrl = item.url;
-    if (item.source === "spotify") {
-      const matchId = await resolveYoutubeMatch(item);
-      if (!matchId) {
-        bpmEl.textContent = "bpm: --";
-        return;
-      }
-      videoUrl = `https://www.youtube.com/watch?v=${matchId}`;
-    }
-
-    const key = `${item.source}:${item.id}`;
-    const res = await fetch(`/api/bpm-youtube?key=${encodeURIComponent(key)}&video_url=${encodeURIComponent(videoUrl)}`);
+    const params = new URLSearchParams({
+      source: item.source,
+      id: item.id,
+      title: item.title,
+      artist: item.artist || "",
+      isrc: item.isrc || "",
+    });
+    const res = await fetch(`/api/analyze?${params}`);
     if (!res.ok) throw new Error();
     const data = await res.json();
-    bpmEl.textContent = data.bpm ? `${data.bpm} bpm` : "bpm: --";
+    item.bpm = data.bpm || item.bpm;
+    item.camelot = data.camelot;
+    bpmEl.textContent = item.bpm ? `${item.bpm} bpm` : "bpm: --";
+    showCamelot(bpmEl, item.camelot);
   } catch {
-    bpmEl.textContent = "bpm: --";
+    bpmEl.textContent = item.bpm ? `${item.bpm} bpm` : "bpm: --";
   }
+}
+
+function showCamelot(bpmEl, camelot) {
+  if (!camelot) return;
+  const el = document.createElement("span");
+  el.textContent = `tom ~${camelot}`;
+  el.title = "tom estimado (camelot), confira de ouvido";
+  bpmEl.after(el);
 }
 
 async function resolveYoutubeMatch(item) {
@@ -408,7 +401,7 @@ function setNowPanel(item, statusText, statusClass) {
   nowArt.style.backgroundImage = item.thumbnail ? `url("${item.thumbnail}")` : "";
   nowTitle.textContent = item.title;
   nowArtist.textContent = item.artist || "";
-  nowSource.textContent = item.source === "spotify" ? "Spotify · mp3 320k" : "YouTube · áudio original";
+  nowSource.textContent = item.source === "spotify" ? "Spotify" : "YouTube";
   nowBpm.textContent = "";
   nowStatus.textContent = statusText;
   nowStatus.className = `now-status ${statusClass || ""}`.trim();
@@ -477,7 +470,7 @@ async function pollStatus(jobId, btn, statusEl, item, attempt) {
     statusEl.textContent = "pronto";
     statusEl.className = "status done";
     setNowPanel(item, "pronto para baixar", "done");
-    if (data.bpm) nowBpm.textContent = `${data.bpm} bpm`;
+    if (data.bpm) nowBpm.textContent = `${data.bpm} bpm${data.camelot ? ` · tom ~${data.camelot}` : ""}`;
     setProgress(false, 100);
     footerMsg.textContent = "download concluído";
     window.location.href = `/api/download/${jobId}/file`;

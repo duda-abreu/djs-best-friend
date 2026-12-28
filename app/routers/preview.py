@@ -1,49 +1,27 @@
 import logging
-import shutil
-import uuid
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app.config import DOWNLOAD_DIR
-from app.services import bpm_service, history_service, spotify_search, youtube_service
+from app.services import analysis_service, history_service, spotify_search, youtube_service
 
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["preview"])
 
 
-@router.get("/bpm")
-def bpm(key: str = Query(...), preview_url: str = Query(...)):
+@router.get("/analyze")
+def analyze(
+    source: str = Query(pattern="^(spotify|youtube)$"),
+    id: str = Query(pattern=r"^[\w-]{5,40}$"),
+    title: str = Query(default=""),
+    artist: str = Query(default=""),
+    isrc: str = Query(default="", pattern=r"^[A-Za-z0-9-]{0,20}$"),
+):
     try:
-        value = bpm_service.estimate_from_url(key, preview_url)
-        return {"bpm": value}
+        return analysis_service.analyze_track(source, id, title, artist, isrc)
     except Exception as exc:  # noqa: BLE001
-        log.exception("falha ao estimar bpm (preview_url) key=%s", key)
-        raise HTTPException(500, f"não foi possível estimar o bpm: {exc}") from exc
-
-
-@router.get("/bpm-spotify")
-def bpm_spotify(track_id: str = Query(...)):
-    try:
-        value = spotify_search.get_audio_features_bpm(track_id)
-        return {"bpm": value}
-    except Exception as exc:  # noqa: BLE001
-        log.exception("falha ao pegar audio-features track_id=%s", track_id)
-        raise HTTPException(500, f"não foi possível pegar o bpm oficial: {exc}") from exc
-
-
-@router.get("/bpm-youtube")
-def bpm_youtube(key: str = Query(...), video_url: str = Query(...)):
-    tmp_dir = DOWNLOAD_DIR / f"_bpm_{uuid.uuid4().hex[:8]}"
-    try:
-        clip_path = youtube_service.download_clip(video_url, tmp_dir, seconds=10)
-        value = bpm_service.estimate_from_file(key, clip_path)
-        return {"bpm": value}
-    except Exception as exc:  # noqa: BLE001
-        log.exception("falha ao estimar bpm (youtube) key=%s video_url=%s", key, video_url)
-        raise HTTPException(500, f"não foi possível estimar o bpm: {exc}") from exc
-    finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
+        log.exception("falha ao analisar %s:%s", source, id)
+        raise HTTPException(500, f"não foi possível analisar a faixa: {exc}") from exc
 
 
 @router.get("/match")

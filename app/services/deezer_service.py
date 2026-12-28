@@ -54,6 +54,28 @@ def _fetch_details(track_id: int) -> dict:
         return {}
 
 
+def find_track(title: str, artist: str, isrc: str = "") -> dict | None:
+    """Acha a mesma gravacao no Deezer (pelo ISRC ou por titulo e artista), so se ela tiver previa."""
+    if isrc:
+        resp = requests.get(f"{_API_URL}/track/isrc:{isrc}", timeout=10)
+        resp.raise_for_status()
+        track = resp.json()
+        if track.get("preview"):
+            return track
+
+    main_artist = artist.split(",")[0].strip()
+    if not title or not main_artist:
+        return None
+    query = 'artist:"{}" track:"{}"'.format(main_artist.replace('"', " "), title.replace('"', " "))
+    resp = requests.get(f"{_API_URL}/search", params={"q": query, "limit": 5}, timeout=10)
+    resp.raise_for_status()
+    for track in resp.json().get("data", []):
+        same_title = track["title"].lower() == title.lower()
+        if same_title and track["artist"]["name"].lower() == main_artist.lower() and track.get("preview"):
+            return track
+    return None
+
+
 def get_top_tracks(limit: int = 100) -> list[dict]:
     """Faixas que entraram nas playlists editoriais nos ultimos 45 dias, das mais populares pras menos.
 

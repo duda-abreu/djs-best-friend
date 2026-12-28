@@ -350,6 +350,7 @@ body {
 .result-card {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
   padding: 0.65rem 0.8rem;
@@ -374,7 +375,7 @@ body {
 }
 
 .result-info {
-  flex: 1;
+  flex: 1 1 120px;
   min-width: 0;
 }
 
@@ -396,7 +397,9 @@ body {
 
 .result-info .meta {
   display: flex;
-  gap: 0.6rem;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  white-space: nowrap;
   margin-top: 0.15rem;
   font-size: 0.7rem;
   color: var(--blue-3);
@@ -414,6 +417,7 @@ body {
   align-items: center;
   gap: 0.35rem;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .quality {
@@ -424,6 +428,10 @@ body {
   background: rgba(0, 0, 0, 0.25);
   color: var(--text);
   max-width: 120px;
+}
+
+.status:empty {
+  display: none;
 }
 
 .status {

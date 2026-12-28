@@ -9,5 +9,6 @@ downloads/*
 !downloads/.gitkeep
 .DS_Store
 app.log
+app.log.*
 .claude/
 .pytest_cache/

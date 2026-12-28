@@ -38,6 +38,7 @@ def _parse_track(track: dict) -> dict:
         "thumbnail": (track["album"]["images"][0]["url"] if track["album"]["images"] else None),
         "url": track["external_urls"]["spotify"],
         "preview_url": track.get("preview_url"),
+        "isrc": (track.get("external_ids") or {}).get("isrc", ""),
     }
 
 
@@ -59,16 +60,6 @@ def search_tracks(query: str, limit: int = 10) -> list[dict]:
     return [_parse_track(t) for t in tracks[:limit]]
 
 
-def get_audio_features_bpm(track_id: str) -> float | None:
-    from app.services import spotify_auth
-
-    sp = spotify_auth.get_authenticated_client()
-    features = sp.audio_features([track_id])
-    if not features or not features[0]:
-        return None
-    return round(features[0]["tempo"], 1)
-
-
 def _get_playlist_tracks(limit: int) -> list[dict]:
     from app.services import spotify_auth
 
@@ -84,7 +75,7 @@ def _get_playlist_tracks(limit: int) -> list[dict]:
     results = sp.playlist_items(
         TRENDING_PLAYLIST_ID,
         limit=min(limit, 100),
-        fields="items.track(id,name,artists,album,duration_ms,external_urls,preview_url)",
+        fields="items.track(id,name,artists,album,duration_ms,external_urls,external_ids,preview_url)",
         additional_types=["track"],
     )
     items = results.get("items", [])
