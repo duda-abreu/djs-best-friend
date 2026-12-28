@@ -129,6 +129,12 @@ function renderTrack(track) {
     bpm.textContent = `${track.bpm} bpm`;
     meta.append(bpm);
   }
+  if (track.camelot) {
+    const key = document.createElement("span");
+    key.textContent = `tom ~${track.camelot}`;
+    key.title = "tom estimado (camelot), confira de ouvido";
+    meta.append(key);
+  }
   info.append(title, artist, meta);
 
   const actions = document.createElement("div");
