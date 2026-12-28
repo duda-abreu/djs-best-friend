@@ -19,6 +19,7 @@ jobs:
       - name: Arquivos do pages iguais aos do app
         run: |
           cmp app/static/style.css docs/style.css || { echo "docs/style.css diferente de app/static/style.css, copie de novo"; exit 1; }
+          cmp app/static/mix.js docs/mix.js || { echo "docs/mix.js diferente de app/static/mix.js, copie de novo"; exit 1; }
           cmp app/static/favicon.svg docs/favicon.svg || { echo "docs/favicon.svg diferente de app/static/favicon.svg, copie de novo"; exit 1; }
 
       - name: trending.json valido

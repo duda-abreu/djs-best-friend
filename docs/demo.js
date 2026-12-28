@@ -102,8 +102,10 @@ audio.addEventListener("timeupdate", () => {
   if (audio.duration) nowFill.style.width = `${(audio.currentTime / audio.duration) * 100}%`;
 });
 
-function renderTrack(track) {
+function renderTrack(track, order) {
   const li = document.createElement("li");
+  li._track = track;
+  li._order = order;
   li.className = "result-card";
 
   const img = document.createElement("img");
@@ -135,6 +137,7 @@ function renderTrack(track) {
     key.title = "tom estimado (camelot), confira de ouvido";
     meta.append(key);
   }
+  if (track.bpm) meta.append(createMatchButton(() => showMatches(track)));
   info.append(title, artist, meta);
 
   const actions = document.createElement("div");
@@ -170,6 +173,24 @@ function renderTrack(track) {
 let currentView = { type: "trending" };
 let trendingData = null;
 
+function showMatches(base) {
+  currentView = { type: "matches", base };
+  titleEl.textContent = `combina com "${base.trackName}" (${base.bpm} bpm${base.camelot ? `, tom ~${base.camelot}` : ""})`;
+  const cards = [];
+  for (const track of trendingData.tracks) {
+    const match = track !== base && matchTracks(base, track);
+    if (!match) continue;
+    const li = renderTrack(track, match.score);
+    li.querySelector(".result-info").append(createMatchLabel(match));
+    cards.push(li);
+  }
+  if (!cards.length) setHint("nenhuma faixa em alta combina com essa.");
+  else resultsEl.replaceChildren(...cards);
+  arrangeResults();
+  resultsEl.scrollTop = 0;
+  setFooter(`${cards.length} faixa(s) combinam`);
+}
+
 async function loadTrending() {
   currentView = { type: "trending" };
   titleEl.textContent = "em alta essa semana";
@@ -182,6 +203,7 @@ async function loadTrending() {
     }
     const tracks = trendingData.tracks.slice(0, Number(limitEl.value));
     resultsEl.replaceChildren(...tracks.map(renderTrack));
+    arrangeResults();
     setFooter("");
   } catch {
     titleEl.textContent = "resultados";
@@ -190,7 +212,7 @@ async function loadTrending() {
 }
 
 async function search(term) {
-  currentView = { type: "search", term };
+  const view = (currentView = { type: "search", term });
   const url = new URL(API);
   url.search = new URLSearchParams({
     term,
@@ -206,6 +228,7 @@ async function search(term) {
     const resp = await fetch(url);
     if (!resp.ok) throw new Error(`erro ${resp.status}`);
     const data = await resp.json();
+    if (currentView !== view) return; // a pessoa ja abriu outra lista
     const tracks = data.results.filter((t) => t.trackName);
 
     titleEl.textContent = `resultados para "${term}"`;
@@ -215,8 +238,10 @@ async function search(term) {
       return;
     }
     resultsEl.replaceChildren(...tracks.map(renderTrack));
+    arrangeResults();
     setFooter(`${tracks.length} resultados`);
   } catch (err) {
+    if (currentView !== view) return;
     setHint(`não foi possível buscar: ${err.message}`);
     setFooter("erro na busca");
   }
@@ -224,7 +249,7 @@ async function search(term) {
 
 limitEl.addEventListener("change", () => {
   if (currentView.type === "search") search(currentView.term);
-  else loadTrending();
+  else if (currentView.type === "trending") loadTrending();
 });
 
 form.addEventListener("submit", (e) => {

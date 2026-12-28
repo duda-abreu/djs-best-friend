@@ -12,6 +12,7 @@ Ferramenta pessoal para pesquisar faixas, ouvir prévias, ver BPM e preparar ref
 | Ouvir prévia | prévia oficial de 30s | prévia do Spotify ou embed do YouTube |
 | Faixa completa | link pro Apple Music | download pessoal via spotdl / yt-dlp |
 | BPM e tom | só nas faixas em alta | em todas as faixas |
+| "Combina com" | entre as faixas em alta | em alta e músicas baixadas |
 | "Em alta essa semana" | sim, atualizada toda sexta pelo GitHub Actions | playlists editoriais de house e techno do Deezer, ao vivo |
 | Histórico de downloads | não | sim, com opção de excluir |
 | Precisa de chaves de API | não | sim |
@@ -23,6 +24,8 @@ A versão online é 100% estática (pasta [`docs/`](docs)) e só usa fontes que 
 - Busca por música ou artista no Spotify ou YouTube, com 10, 20 ou 50 resultados.
 - Prévia antes de baixar.
 - Duração, BPM e tom (código Camelot) em cada resultado, calculados com `librosa` em cima da prévia oficial de 30s do Deezer, ou de um trecho do áudio do YouTube quando a faixa não está lá.
+- "Combina com": a partir de uma faixa, mostra as que estão em alta ou já baixadas com BPM a até 6% de distância. O tom entra como bônus na ordem, sem excluir ninguém.
+- Ordenar por BPM ou tom e filtrar por faixa de BPM, em qualquer lista.
 - BPM e tom gravados nas tags do arquivo baixado (MP3 e M4A).
 - Download em M4A original (sem converter) ou MP3 320 kbps. O áudio vem sempre do YouTube, que entrega cerca de 128 kbps, então o MP3 320 é só uma conversão: serve pra compatibilidade, não melhora o som.
 - "Em alta essa semana": faixas que entraram nos últimos 45 dias nas playlists editoriais do Deezer (Fresh House, Tech House, Melodic Techno, Techno Tunnel), ordenadas por popularidade e ligadas às faixas do Spotify. Automático, pela API pública do Deezer, sem chave. Se o Deezer falhar, cai pro Last.fm e depois pra uma lista fixa.
@@ -99,7 +102,7 @@ O GitHub Pages só serve arquivos estáticos, então o backend Python não roda 
 
 ### Em alta na versão online
 
-A página é estática, então o workflow [`update-trending.yml`](.github/workflows/update-trending.yml) roda `scripts/update_trending.py` toda sexta às 12h UTC. Ele lê as playlists do Deezer, liga cada faixa à iTunes Search API (capa, prévia, link), calcula o BPM e o tom em cima da prévia de 30s e grava `docs/trending.json`, que a página lê. Para atualizar na hora: aba **Actions > Atualiza em alta da semana > Run workflow**. Se o Deezer falhar, o workflow falha e a página continua com a última lista. O `docs/style.css` e o `docs/favicon.svg` são cópias dos arquivos de `app/static/`; se mudar o visual do app, copie de novo (a checagem do CI avisa se esquecer).
+A página é estática, então o workflow [`update-trending.yml`](.github/workflows/update-trending.yml) roda `scripts/update_trending.py` toda sexta às 12h UTC. Ele lê as playlists do Deezer, liga cada faixa à iTunes Search API (capa, prévia, link), calcula o BPM e o tom em cima da prévia de 30s e grava `docs/trending.json`, que a página lê. Para atualizar na hora: aba **Actions > Atualiza em alta da semana > Run workflow**. Se o Deezer falhar, o workflow falha e a página continua com a última lista. O `docs/style.css`, o `docs/mix.js` e o `docs/favicon.svg` são cópias dos arquivos de `app/static/`; se mudar o visual do app, copie de novo (a checagem do CI avisa se esquecer).
 
 ## Automação e testes
 

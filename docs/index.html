@@ -65,6 +65,16 @@
         </form>
 
         <h2 class="list-title" id="results-title">em alta essa semana</h2>
+        <div class="view-row">
+          <select id="view-sort" title="ordenar a lista" aria-label="ordenar a lista">
+            <option value="">ordem padrão</option>
+            <option value="bpm_asc">bpm: menor primeiro</option>
+            <option value="bpm_desc">bpm: maior primeiro</option>
+            <option value="camelot">por tom</option>
+          </select>
+          <label>bpm de <input type="number" id="view-bpm-min" min="60" max="200" placeholder="mín" /></label>
+          <label>até <input type="number" id="view-bpm-max" min="60" max="200" placeholder="máx" aria-label="bpm máximo" /></label>
+        </div>
         <ul id="results" class="track-list">
           <li class="empty-hint">carregando...</li>
         </ul>
@@ -82,6 +92,7 @@
     </p>
   </div>
 
+  <script src="mix.js"></script>
   <script src="demo.js"></script>
 </body>
 </html>

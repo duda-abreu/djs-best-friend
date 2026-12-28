@@ -125,7 +125,7 @@ function renderHistoryList() {
     return;
   }
 
-  resultsEl.innerHTML = "";
+  clearList();
   for (const e of entries) {
     const li = document.createElement("li");
     li.className = "result-card history-row";
@@ -155,9 +155,13 @@ function renderHistoryList() {
       </div>
     `;
 
+    li._track = e;
+    li._order = resultsEl.children.length;
+    if (e.bpm) li.querySelector(".meta").append(createMatchButton(() => showMatches(e)));
     li.querySelector(".delete-btn").addEventListener("click", () => deleteHistoryEntry(e.id, li));
     resultsEl.appendChild(li);
   }
+  arrangeResults();
 }
 
 async function deleteHistoryEntry(entryId, li) {
@@ -217,96 +221,170 @@ form.addEventListener("submit", async (e) => {
   }
 });
 
-function renderResults(items) {
-  resultsEl.innerHTML = "";
+function clearList() {
   bpmPending.length = 0;
+  stopPreview();
+  resultsEl.innerHTML = "";
+}
+
+// mostra o que da pra mixar com a faixa: em alta + baixadas, conforme cada uma e analisada
+async function showMatches(base) {
+  const view = (currentView = { type: "matches" });
+  const target = { bpm: base.bpm, camelot: base.camelot };
+  const sameTrack = (t) => t.title.toLowerCase() === base.title.toLowerCase() && (t.artist || "") === (base.artist || "");
+  clearList();
+  resultsTitle.textContent = `combina com "${base.title}" (${base.bpm} bpm${base.camelot ? `, tom ~${base.camelot}` : ""})`;
+  resultsEl.innerHTML = "<li class='empty-hint'>procurando faixas que combinam...</li>";
+  footerMsg.textContent = "procurando...";
+
+  let trending = [];
+  try {
+    const [res] = await Promise.all([fetch("/api/trending?limit=50"), loadStats()]);
+    if (res.ok) trending = await res.json();
+  } catch {
+    // sem em alta, ainda da pra comparar com as baixadas
+  }
+  if (currentView !== view) return;
+
+  const local = (lastHistory.entries || []).map((e) => ({ ...e, source: "local", duration_ms: 0 }));
+  const isLocal = (t) => local.some((l) => l.title === t.title && l.artist === t.artist);
+  const pool = [...local, ...trending.filter((t) => !isLocal(t))].filter((t) => !sameTrack(t));
+
+  resultsEl.innerHTML = "";
+  let done = 0;
+  let found = 0;
+  const check = (item) => {
+    if (currentView !== view) return;
+    done++;
+    const match = matchTracks(target, item);
+    if (match) {
+      found++;
+      const li = createCard(item, match.score);
+      li.querySelector(".result-info").append(createMatchLabel(match));
+      resultsEl.append(li);
+      arrangeResults();
+    }
+    const finished = done === pool.length;
+    footerMsg.textContent = finished ? `${found} faixa(s) combinam` : `analisando ${done} de ${pool.length}...`;
+    if (finished && !found) resultsEl.innerHTML = "<li class='empty-hint'>nenhuma faixa em alta ou baixada combina com essa.</li>";
+  };
+
+  if (!pool.length) {
+    resultsEl.innerHTML = "<li class='empty-hint'>não foi possível carregar faixas pra comparar.</li>";
+    footerMsg.textContent = "sem faixas pra comparar";
+  }
+  for (const item of pool) {
+    if (item.source === "local") check(item);
+    else queueBpmTask(() => fetchAnalysis(item).catch(() => {}).then(() => check(item)));
+  }
+}
+
+function renderResults(items) {
+  clearList();
 
   if (items.length === 0) {
     resultsEl.innerHTML = "<li class='empty-hint'>nenhum resultado encontrado.</li>";
     return;
   }
 
-  for (const item of items) {
-    const li = document.createElement("li");
-    li.className = "result-card";
-
-    const qualityOptions =
-      item.source === "spotify"
-        ? [
-            ["original", "m4a original"],
-            ["320k", "mp3 320k (convertido)"],
-          ]
-        : [
-            ["original", "m4a original"],
-            ["mp3_320", "mp3 320k (convertido)"],
-          ];
-
-    li.innerHTML = `
-      <img src="${item.thumbnail || ""}" alt="" onerror="this.style.visibility='hidden'" />
-      <div class="result-info">
-        <div class="title">${escapeHtml(item.title)}</div>
-        <div class="artist">${escapeHtml(item.artist)}</div>
-        <div class="meta">
-          <span class="duration">${formatDuration(item.duration_ms)}</span>
-          <span class="bpm">${item.bpm ? `${item.bpm} bpm` : "bpm: calculando..."}</span>
-        </div>
-      </div>
-      <div class="result-actions">
-        <button type="button" class="glossy-btn round small preview-btn" title="ouvir prévia">▶</button>
-        <select class="quality">
-          ${qualityOptions.map(([v, label]) => `<option value="${v}">${label}</option>`).join("")}
-        </select>
-        <button class="glossy-btn small download-btn">baixar</button>
-      </div>
-      <div class="status"></div>
-    `;
-
-    const btn = li.querySelector(".download-btn");
-    const statusEl = li.querySelector(".status");
-    const qualitySelect = li.querySelector(".quality");
-    const previewBtn = li.querySelector(".preview-btn");
-    const bpmEl = li.querySelector(".bpm");
-
-    btn.addEventListener("click", () => startDownload(item, qualitySelect.value, btn, statusEl));
-    previewBtn.addEventListener("click", () => togglePreview(item, previewBtn));
-    li.addEventListener("click", (evt) => {
-      if (evt.target.closest(".result-actions")) return;
-      setNowPanel(item, "selecionado");
+  items.forEach((item, i) => {
+    const li = createCard(item, i);
+    resultsEl.append(li);
+    queueBpmTask(async () => {
+      await fetchAnalysis(item).catch(() => {});
+      showAnalysis(item, li);
+      if (li.isConnected) arrangeResults();
     });
-
-    resultsEl.appendChild(li);
-
-    queueBpmTask(() => analyzeTrack(item, bpmEl));
-  }
+  });
+  arrangeResults();
 }
 
-async function analyzeTrack(item, bpmEl) {
-  try {
-    const params = new URLSearchParams({
-      source: item.source,
-      id: item.id,
-      title: item.title,
-      artist: item.artist || "",
-      isrc: item.isrc || "",
-    });
-    const res = await fetch(`/api/analyze?${params}`);
-    if (!res.ok) throw new Error();
-    const data = await res.json();
-    item.bpm = data.bpm || item.bpm;
-    item.camelot = data.camelot;
-    bpmEl.textContent = item.bpm ? `${item.bpm} bpm` : "bpm: --";
-    showCamelot(bpmEl, item.camelot);
-  } catch {
-    bpmEl.textContent = item.bpm ? `${item.bpm} bpm` : "bpm: --";
+function createCard(item, order) {
+  const li = document.createElement("li");
+  li.className = "result-card";
+  li._track = item;
+  li._order = order;
+
+  const qualityOptions =
+    item.source === "spotify"
+      ? [
+          ["original", "m4a original"],
+          ["320k", "mp3 320k (convertido)"],
+        ]
+      : [
+          ["original", "m4a original"],
+          ["mp3_320", "mp3 320k (convertido)"],
+        ];
+
+  li.innerHTML = `
+    <img src="${item.thumbnail || ""}" alt="" onerror="this.style.visibility='hidden'" />
+    <div class="result-info">
+      <div class="title">${escapeHtml(item.title)}</div>
+      <div class="artist">${escapeHtml(item.artist)}</div>
+      <div class="meta">
+        <span class="duration">${item.source === "local" ? "baixada" : formatDuration(item.duration_ms)}</span>
+        <span class="bpm">bpm: calculando...</span>
+      </div>
+    </div>
+    <div class="result-actions">
+      <button type="button" class="glossy-btn round small preview-btn" title="ouvir prévia">▶</button>
+      <select class="quality">
+        ${qualityOptions.map(([v, label]) => `<option value="${v}">${label}</option>`).join("")}
+      </select>
+      <button class="glossy-btn small download-btn">baixar</button>
+    </div>
+    <div class="status"></div>
+  `;
+
+  const btn = li.querySelector(".download-btn");
+  const statusEl = li.querySelector(".status");
+  const qualitySelect = li.querySelector(".quality");
+  const previewBtn = li.querySelector(".preview-btn");
+
+  btn.addEventListener("click", () => startDownload(item, qualitySelect.value, btn, statusEl));
+  previewBtn.addEventListener("click", () => togglePreview(item, previewBtn));
+  li.addEventListener("click", (evt) => {
+    if (evt.target.closest(".result-actions")) return;
+    setNowPanel(item, "selecionado");
+  });
+
+  if (item.source === "local") {
+    // ja esta no computador, nao tem o que baixar
+    btn.remove();
+    qualitySelect.remove();
   }
+  if (item.bpm) showAnalysis(item, li);
+  return li;
 }
 
-function showCamelot(bpmEl, camelot) {
-  if (!camelot) return;
-  const el = document.createElement("span");
-  el.textContent = `tom ~${camelot}`;
-  el.title = "tom estimado (camelot), confira de ouvido";
-  bpmEl.after(el);
+async function fetchAnalysis(item) {
+  const params = new URLSearchParams({
+    source: item.source,
+    id: item.id,
+    title: item.title,
+    artist: item.artist || "",
+    isrc: item.isrc || "",
+  });
+  const res = await fetch(`/api/analyze?${params}`);
+  if (!res.ok) throw new Error();
+  const data = await res.json();
+  item.bpm = data.bpm || item.bpm;
+  item.camelot = data.camelot;
+}
+
+function showAnalysis(item, li) {
+  const bpmEl = li.querySelector(".bpm");
+  const meta = bpmEl.parentElement;
+  bpmEl.textContent = item.bpm ? `${item.bpm} bpm` : "bpm: --";
+  meta.querySelectorAll(".camelot, .match-btn").forEach((el) => el.remove());
+  if (item.camelot) {
+    const key = document.createElement("span");
+    key.className = "camelot";
+    key.textContent = `tom ~${item.camelot}`;
+    key.title = "tom estimado (camelot), confira de ouvido";
+    meta.append(key);
+  }
+  if (item.bpm) meta.append(createMatchButton(() => showMatches(item)));
 }
 
 async function resolveYoutubeMatch(item) {
@@ -401,7 +479,7 @@ function setNowPanel(item, statusText, statusClass) {
   nowArt.style.backgroundImage = item.thumbnail ? `url("${item.thumbnail}")` : "";
   nowTitle.textContent = item.title;
   nowArtist.textContent = item.artist || "";
-  nowSource.textContent = item.source === "spotify" ? "Spotify" : "YouTube";
+  nowSource.textContent = { spotify: "Spotify", youtube: "YouTube" }[item.source] || "baixada";
   nowBpm.textContent = "";
   nowStatus.textContent = statusText;
   nowStatus.className = `now-status ${statusClass || ""}`.trim();
