@@ -11,7 +11,7 @@ Ferramenta pessoal para pesquisar faixas, ouvir prévias, ver BPM e preparar ref
 | Busca de músicas | iTunes Search API | Spotify e YouTube |
 | Ouvir prévia | prévia oficial de 30s | prévia do Spotify ou embed do YouTube |
 | Faixa completa | link pro Apple Music | download pessoal via spotdl / yt-dlp |
-| BPM | não | estimado localmente (librosa) |
+| BPM e tom | só nas faixas em alta | em todas as faixas |
 | "Em alta essa semana" | sim, atualizada toda sexta pelo GitHub Actions | playlists editoriais de house e techno do Deezer, ao vivo |
 | Histórico de downloads | não | sim, com opção de excluir |
 | Precisa de chaves de API | não | sim |
@@ -22,8 +22,9 @@ A versão online é 100% estática (pasta [`docs/`](docs)) e só usa fontes que 
 
 - Busca por música ou artista no Spotify ou YouTube, com 10, 20 ou 50 resultados.
 - Prévia antes de baixar.
-- Duração e BPM em cada resultado. O BPM é estimado com `librosa`, refinado pela reta que passa pelas batidas detectadas (erro típico de 0 a 2 BPM) e corrigido para erros de oitava (por exemplo 80 detectado quando o real é 120).
-- Download em MP3 320 kbps (Spotify via spotdl) ou no áudio original do YouTube.
+- Duração, BPM e tom (código Camelot) em cada resultado, calculados com `librosa` em cima da prévia oficial de 30s do Deezer, ou de um trecho do áudio do YouTube quando a faixa não está lá.
+- BPM e tom gravados nas tags do arquivo baixado (MP3 e M4A).
+- Download em M4A original (sem converter) ou MP3 320 kbps. O áudio vem sempre do YouTube, que entrega cerca de 128 kbps, então o MP3 320 é só uma conversão: serve pra compatibilidade, não melhora o som.
 - "Em alta essa semana": faixas que entraram nos últimos 45 dias nas playlists editoriais do Deezer (Fresh House, Tech House, Melodic Techno, Techno Tunnel), ordenadas por popularidade e ligadas às faixas do Spotify. Automático, pela API pública do Deezer, sem chave. Se o Deezer falhar, cai pro Last.fm e depois pra uma lista fixa.
 - Painel "tocando agora" com progresso do download.
 - Histórico local com total de músicas, GB e últimos 7 dias, com exclusão de arquivos. Músicas apagadas direto da pasta saem do histórico sozinhas, e dá pra apagar automaticamente as mais antigas (`AUTO_DELETE_DAYS`).
@@ -40,7 +41,8 @@ navegador ──> FastAPI ──> Spotify API / Last.fm / YouTube
 - `app/services/spotify_search.py`: busca e lógica do "em alta" (Deezer, depois Last.fm, depois lista fixa).
 - `app/services/deezer_service.py`: lê as playlists editoriais do Deezer (cache de 1h).
 - `app/services/lastfm_service.py`: tags e top tracks do Last.fm (fallback).
-- `app/services/bpm_service.py`: estimativa de BPM.
+- `app/services/analysis_service.py`: estimativa de BPM e tom, com cache em `downloads/analysis.json`.
+- `app/services/tag_service.py`: grava BPM e tom no arquivo.
 - `app/services/jobs.py`: fila de downloads com timeout.
 - `app/services/history_service.py`: histórico em `downloads/history.json`.
 - `app/static/` e `app/templates/`: interface.
@@ -97,7 +99,7 @@ O GitHub Pages só serve arquivos estáticos, então o backend Python não roda 
 
 ### Em alta na versão online
 
-A página é estática, então o workflow [`update-trending.yml`](.github/workflows/update-trending.yml) roda `scripts/update_trending.py` toda sexta às 12h UTC. Ele lê as playlists do Deezer, liga cada faixa à iTunes Search API (capa, prévia, link), calcula o BPM em cima da prévia de 30s e grava `docs/trending.json`, que a página lê. Para atualizar na hora: aba **Actions > Atualiza em alta da semana > Run workflow**. Se o Deezer falhar, o workflow falha e a página continua com a última lista. O `docs/style.css` e o `docs/favicon.svg` são cópias dos arquivos de `app/static/`; se mudar o visual do app, copie de novo (a checagem do CI avisa se esquecer).
+A página é estática, então o workflow [`update-trending.yml`](.github/workflows/update-trending.yml) roda `scripts/update_trending.py` toda sexta às 12h UTC. Ele lê as playlists do Deezer, liga cada faixa à iTunes Search API (capa, prévia, link), calcula o BPM e o tom em cima da prévia de 30s e grava `docs/trending.json`, que a página lê. Para atualizar na hora: aba **Actions > Atualiza em alta da semana > Run workflow**. Se o Deezer falhar, o workflow falha e a página continua com a última lista. O `docs/style.css` e o `docs/favicon.svg` são cópias dos arquivos de `app/static/`; se mudar o visual do app, copie de novo (a checagem do CI avisa se esquecer).
 
 ## Automação e testes
 
@@ -115,7 +117,7 @@ A página é estática, então o workflow [`update-trending.yml`](.github/workfl
 - **Spotify em modo de desenvolvimento:** apps novos não acessam `audio-features`, `artists/{id}/top-tracks` nem playlists de terceiros (como a "mint"), e a busca é limitada a 10 resultados por chamada. Por isso o BPM é calculado localmente.
 - **"Em alta" via Deezer:** são playlists curadas por editores, não um ranking de vendas. O Beatport seria a fonte ideal, mas desde novembro de 2026 bloqueia acessos automáticos. Se o Deezer falhar, o app cai pro fallback do Last.fm (`tag.getTopTracks`, ranking de todos os tempos, com clássicos antigos misturados). Faixas que não existem no Spotify ficam de fora.
 - **Correspondência de áudio:** o Spotify não fornece o áudio. O spotdl procura a faixa no YouTube Music, então pode vir uma versão diferente (remix, ao vivo).
-- **BPM estimado:** em intros, mudanças de andamento e faixas com batida em meio tempo pode errar.
+- **BPM e tom são estimativas:** nos testes, o BPM ficou a até 1 BPM do oficial em 21 de 23 faixas. O tom é mais difícil: entre as faixas em que o app mostra o tom, perto de 6 em 10 saíram exatas, e quase todas as outras num tom vizinho ou relativo, que ainda combina. Faixas com pouca melodia ficam sem tom. Confira de ouvido.
 - **APIs de terceiros** (Spotify, YouTube, Last.fm) mudam sem aviso, e os fallbacks podem quebrar.
 
 ## Aviso legal
